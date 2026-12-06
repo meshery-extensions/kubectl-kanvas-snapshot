@@ -60,7 +60,80 @@
   -->
 </p>
 
-A `kubectl` plugin for rendering Kanvas Snapshots. `kanvas snapshot` is a native kubectl plugin for conveniently creating a visual snapshot of the combination of multiple Kubernetes manifest files, each containing one or more Kubernetes resources. A native kubetcl CLI plugin for conveniently creating a visual snapshot of a collection of Kubernetes manifests.
+A `kubectl` plugin for rendering Kanvas Snapshots. `kanvas snapshot` is a native kubectl plugin for conveniently creating a visual snapshot of the combination of multiple Kubernetes manifest files, each containing one or more Kubernetes resources.
+
+## Features
+
+- **Single & Multi-Manifest Support**: Snapshot individual manifests or combine multiple Kubernetes manifests into a single visual design.
+- **Directory Scanning**: Recursively discover and combine all `.yaml`, `.yml`, and `.json` manifests in a directory.
+- **Remote URI Import**: Directly render Kubernetes manifests hosted on GitHub or remote URLs.
+- **Standard Input (`stdin`) Support**: Pipe manifests directly into `kubectl kanvas-snapshot -f -`.
+- **Email Notifications**: Optionally receive an email notification when your Kanvas snapshot is rendered.
+- **Local Download**: Save the generated snapshot image directly to disk with `-o, --output`.
+
+## Installation
+
+### Using Krew
+
+```bash
+kubectl krew install kanvas-snapshot
+```
+
+### Manual Installation
+
+1. Download the release binary for your platform from [Releases](https://github.com/meshery-extensions/kubectl-kanvas-snapshot/releases).
+2. Extract the archive and install the binary as `kubectl-kanvas_snapshot` into your `$PATH` so `kubectl` discovers it:
+   ```bash
+   tar -xzf kubectl-kanvas-snapshot_*.tar.gz --strip-components=1
+   chmod +x kubectl-kanvas-snapshot
+   sudo mv kubectl-kanvas-snapshot /usr/local/bin/kubectl-kanvas_snapshot
+   ```
+
+### Authentication & Prerequisites
+
+Snapshot rendering is dispatched via GitHub Actions workflows and requires a GitHub personal access token with workflow permissions:
+```bash
+export GH_ACCESS_TOKEN="<your-github-pat>"
+# or
+export GITHUB_TOKEN="<your-github-pat>"
+```
+
+> **Note:** The `--token` flag configures the Meshery provider authentication token (`PROVIDER_TOKEN`), which authenticates design imports to Meshery Cloud / Playground. It does not replace the `GH_ACCESS_TOKEN` / `GITHUB_TOKEN` requirement used for workflow dispatch.
+
+## Usage
+
+```bash
+# Generate snapshot from a single manifest
+kubectl kanvas-snapshot -f ./deployment.yaml
+
+# Generate snapshot from multiple manifests
+kubectl kanvas-snapshot -f ./deployment.yaml -f ./service.yaml
+
+# Generate snapshot from a directory
+kubectl kanvas-snapshot -f ./manifests/
+
+# Generate snapshot from a remote URL with email notification
+kubectl kanvas-snapshot -f https://raw.githubusercontent.com/kubernetes/website/main/content/en/examples/application/deployment.yaml -e user@example.com --name my-app
+
+# Generate snapshot from standard input
+cat deployment.yaml | kubectl kanvas-snapshot -f -
+
+# Download snapshot image directly
+kubectl kanvas-snapshot -f ./deployment.yaml -o ./snapshot.png
+```
+
+### Available Flags
+
+| Flag | Shorthand | Description | Default |
+| --- | --- | --- | --- |
+| `--file` | `-f` | Path(s) or URI(s) to Kubernetes manifest(s), directory, or `-` for stdin (**required**) | |
+| `--email` | `-e` | Email address to notify when snapshot is ready | `""` |
+| `--name` | | Custom name for the Meshery design | derived from file/URL |
+| `--output` | `-o` | Local path to save the snapshot image | `""` |
+| `--meshery-url` | | Override Meshery API endpoint | `https://playground.meshery.io` |
+| `--token` | | Override Meshery authentication token | `""` |
+| `--help` | `-h` | Help for kanvas-snapshot | |
+
 </p>
 
 ## About Meshery Extensions

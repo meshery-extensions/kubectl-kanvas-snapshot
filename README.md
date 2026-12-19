@@ -71,15 +71,15 @@ Download the archive for your operating system from the [GitHub Releases](https:
 
 The command imports each supplied local YAML manifest into the Meshery account associated with your token. It uses the file payload of `POST /api/pattern/import` (`name`, `file`, and camelCase `fileName`). It does not embed service credentials or dispatch a GitHub Actions workflow. Snapshot image rendering is not included.
 
-Provide your Meshery user token at runtime. A token file is preferred so the secret is not placed directly in shell history:
+Provide the Meshery auth JSON file used by `mesheryctl` at runtime. It contains the `token` and `meshery-provider` values; the plugin sends them as the same HTTP cookies used by mesheryctl:
 
 ```sh
-kubectl kanvas snapshot --token-file ~/.meshery/token deployment.yaml service.yaml
+kubectl kanvas snapshot --token-file ~/.meshery/auth.json deployment.yaml service.yaml
 ```
 
-Alternatively, set `MESHERY_TOKEN` or pass `--token`. Set `MESHERY_URL` or pass `--meshery-url` when using a server other than `https://cloud.meshery.io`.
+You can also set `MESHERY_TOKEN_FILE`. Set `MESHERY_URL` or pass `--meshery-url` when using a server other than `https://cloud.meshery.io`.
 
-The command prints the imported design ID and Meshery URL for each file. Keep your token private and do not commit token files.
+The command prints the imported design ID and Meshery URL for each file. Keep your auth file private and do not commit it.
 
 ## Build and test
 

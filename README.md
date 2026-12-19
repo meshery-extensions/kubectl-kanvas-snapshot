@@ -63,7 +63,34 @@
 A `kubectl` plugin for rendering Kanvas Snapshots. `kanvas snapshot` is a native kubectl plugin for conveniently creating a visual snapshot of the combination of multiple Kubernetes manifest files, each containing one or more Kubernetes resources. A native kubetcl CLI plugin for conveniently creating a visual snapshot of a collection of Kubernetes manifests.
 </p>
 
-## About Meshery Extensions
+### Install
+
+Download the archive for your operating system from the [GitHub Releases](https://github.com/meshery-extensions/kubectl-kanvas-snapshot/releases) page, extract it, and place the `kubectl-kanvas` executable on your `PATH`. kubectl discovers this executable as the `kanvas` plugin, preserving `kubectl kanvas snapshot`.
+
+## Import Kubernetes manifests
+
+The command imports each supplied local YAML manifest into the Meshery account associated with your token. It uses the file payload of `POST /api/pattern/import` (`name`, `file`, and camelCase `fileName`). It does not embed service credentials or dispatch a GitHub Actions workflow. Snapshot image rendering is not included.
+
+Provide your Meshery user token at runtime. A token file is preferred so the secret is not placed directly in shell history:
+
+```sh
+kubectl kanvas snapshot --token-file ~/.meshery/token deployment.yaml service.yaml
+```
+
+Alternatively, set `MESHERY_TOKEN` or pass `--token`. Set `MESHERY_URL` or pass `--meshery-url` when using a server other than `https://cloud.meshery.io`.
+
+The command prints the imported design ID and Meshery URL for each file. Keep your token private and do not commit token files.
+
+## Build and test
+
+```sh
+go test ./...
+go build -o kubectl-kanvas .
+```
+
+Release archives are built from version tags (for example, `v0.1.0`) using GoReleaser. The Krew manifest is intentionally deferred until a real release exists, so its URLs and SHA-256 checksums can be verified rather than guessed.
+
+# About Meshery Extensions
 
 [Meshery Extensions](https://meshery.io/extension) are plugins or add-ons that enhance the functionality of the Meshery platform beyond its core capabilities. Meshery supports different types of extensions ([docs](https://docs.meshery.io/extensions/)):
 

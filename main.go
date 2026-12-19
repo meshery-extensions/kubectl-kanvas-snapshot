@@ -19,6 +19,11 @@ import (
 
 const defaultMesheryURL = "https://cloud.meshery.io"
 
+type mesheryToken struct {
+	Token    string `json:"token"`
+	Provider string `json:"meshery-provider"`
+}
+
 type importPayload struct {
 	Name     string `json:"name"`
 	File     []byte `json:"file"`
@@ -39,14 +44,13 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] != "snapshot" {
-		return errors.New("usage: kubectl-kanvas snapshot [--meshery-url URL] [--token-file PATH] <manifest.yaml> [<manifest.yaml> ...]")
+		return errors.New("usage: kubectl-kanvas snapshot --token-file PATH <manifest.yaml> [<manifest.yaml> ...]")
 	}
 
 	fs := flag.NewFlagSet("snapshot", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	mesheryURL := fs.String("meshery-url", envOr("MESHERY_URL", defaultMesheryURL), "Meshery server URL (or MESHERY_URL)")
-	tokenFile := fs.String("token-file", "", "path to a file containing your Meshery token")
-	tokenFlag := fs.String("token", "", "Meshery token (or MESHERY_TOKEN); prefer --token-file")
+	tokenFile := fs.String("token-file", envOr("MESHERY_TOKEN_FILE", ""), "Meshery auth JSON file from mesheryctl (or MESHERY_TOKEN_FILE)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -54,25 +58,17 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if len(files) == 0 {
 		return errors.New("provide at least one local YAML manifest file")
 	}
-
-	token := strings.TrimSpace(*tokenFlag)
-	if token == "" {
-		token = strings.TrimSpace(os.Getenv("MESHERY_TOKEN"))
+	if strings.TrimSpace(*tokenFile) == "" {
+		return errors.New("Meshery auth file required: use --token-file or MESHERY_TOKEN_FILE")
 	}
-	if *tokenFile != "" {
-		value, err := os.ReadFile(*tokenFile)
-		if err != nil {
-			return fmt.Errorf("read token file: %w", err)
-		}
-		token = strings.TrimSpace(string(value))
-	}
-	if token == "" {
-		return errors.New("Meshery token required: use --token-file or MESHERY_TOKEN")
+	credentials, err := readMesheryToken(*tokenFile)
+	if err != nil {
+		return err
 	}
 
 	client := &http.Client{Timeout: 60 * time.Second}
 	for _, file := range files {
-		design, err := importFile(client, strings.TrimRight(*mesheryURL, "/"), token, file)
+		design, err := importFile(client, strings.TrimRight(*mesheryURL, "/"), credentials, file)
 		if err != nil {
 			return fmt.Errorf("import %q: %w", file, err)
 		}
@@ -82,7 +78,22 @@ func run(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func importFile(client *http.Client, baseURL, token, path string) (*importedDesign, error) {
+func readMesheryToken(path string) (*mesheryToken, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read Meshery auth file: %w", err)
+	}
+	var credentials mesheryToken
+	if err := json.Unmarshal(data, &credentials); err != nil {
+		return nil, fmt.Errorf("parse Meshery auth file: %w", err)
+	}
+	if strings.TrimSpace(credentials.Token) == "" || strings.TrimSpace(credentials.Provider) == "" {
+		return nil, errors.New("Meshery auth file must contain non-empty \"token\" and \"meshery-provider\" values")
+	}
+	return &credentials, nil
+}
+
+func importFile(client *http.Client, baseURL string, credentials *mesheryToken, path string) (*importedDesign, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -99,7 +110,8 @@ func importFile(client *http.Client, baseURL, token, path string) (*importedDesi
 		return nil, fmt.Errorf("create import request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.AddCookie(&http.Cookie{Name: "token", Value: credentials.Token, HttpOnly: true})
+	req.AddCookie(&http.Cookie{Name: "meshery-provider", Value: credentials.Provider, HttpOnly: true})
 
 	resp, err := client.Do(req)
 	if err != nil {

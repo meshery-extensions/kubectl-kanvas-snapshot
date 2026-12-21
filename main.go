@@ -10,7 +10,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,6 +60,14 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if len(files) == 0 {
 		return errors.New("provide at least one local YAML manifest file")
 	}
+
+	// Validate the destination before reading credentials or attaching cookies.
+	parsedURL, err := validateMesheryURL(*mesheryURL)
+	if err != nil {
+		return err
+	}
+	baseURL := strings.TrimRight(parsedURL.String(), "/")
+
 	if strings.TrimSpace(*tokenFile) == "" {
 		return errors.New("Meshery auth file required: use --token-file or MESHERY_TOKEN_FILE")
 	}
@@ -68,14 +78,63 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 	client := &http.Client{Timeout: 60 * time.Second}
 	for _, file := range files {
-		design, err := importFile(client, strings.TrimRight(*mesheryURL, "/"), credentials, file)
+		design, err := importFile(client, baseURL, credentials, file)
 		if err != nil {
 			return fmt.Errorf("import %q: %w", file, err)
 		}
 		fmt.Fprintf(stdout, "Imported %s (ID: %s)\n", design.Name, design.ID)
-		fmt.Fprintf(stdout, "Design: %s\n", strings.TrimRight(*mesheryURL, "/")+"/design/"+design.ID)
+		fmt.Fprintf(stdout, "Design: %s/design/%s\n", baseURL, design.ID)
 	}
 	return nil
+}
+
+// validateMesheryURL permits HTTPS destinations and HTTP only for loopback
+// development servers. Credentials must never be sent to a remote cleartext URL.
+func validateMesheryURL(raw string) (*url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("invalid Meshery URL: %w", err)
+	}
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
+		return nil, errors.New("Meshery URL must use https (http is allowed only for localhost or a loopback IP)")
+	}
+	if parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return nil, errors.New("Meshery URL must be an absolute server URL without user information, query, or fragment")
+	}
+	if parsed.Path != "" && parsed.Path != "/" {
+		return nil, errors.New("Meshery URL must point to the server root")
+	}
+	if parsed.Scheme == "http" && !isLoopbackHost(parsed.Hostname()) {
+		return nil, errors.New("insecure HTTP is allowed only for localhost or a loopback IP; use HTTPS for remote Meshery servers")
+	}
+	return parsed, nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func sameOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) &&
+		strings.EqualFold(a.Hostname(), b.Hostname()) &&
+		effectivePort(a) == effectivePort(b)
+}
+
+func effectivePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return "443"
+	}
+	if strings.EqualFold(u.Scheme, "http") {
+		return "80"
+	}
+	return ""
 }
 
 func readMesheryToken(path string) (*mesheryToken, error) {
@@ -94,6 +153,12 @@ func readMesheryToken(path string) (*mesheryToken, error) {
 }
 
 func importFile(client *http.Client, baseURL string, credentials *mesheryToken, path string) (*importedDesign, error) {
+	parsedURL, err := validateMesheryURL(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	baseURL = strings.TrimRight(parsedURL.String(), "/")
+
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -113,7 +178,20 @@ func importFile(client *http.Client, baseURL string, credentials *mesheryToken, 
 	req.AddCookie(&http.Cookie{Name: "token", Value: credentials.Token, HttpOnly: true})
 	req.AddCookie(&http.Cookie{Name: "meshery-provider", Value: credentials.Provider, HttpOnly: true})
 
-	resp, err := client.Do(req)
+	// Apply the origin restriction even when the caller supplies a custom client.
+	// This prevents authenticated redirects from sending Meshery cookies elsewhere.
+	safeClient := *client
+	safeClient.CheckRedirect = func(redirectReq *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 Meshery redirects")
+		}
+		if !sameOrigin(parsedURL, redirectReq.URL) {
+			return fmt.Errorf("refusing redirect to a different Meshery origin: %s", redirectReq.URL)
+		}
+		return nil
+	}
+
+	resp, err := safeClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("send import request: %w", err)
 	}

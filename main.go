@@ -98,7 +98,7 @@ func validateMesheryURL(raw string) (*url.URL, error) {
 	if parsed.Scheme != "https" && parsed.Scheme != "http" {
 		return nil, errors.New("Meshery URL must use https (http is allowed only for localhost or a loopback IP)")
 	}
-	if parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+	if parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
 		return nil, errors.New("Meshery URL must be an absolute server URL without user information, query, or fragment")
 	}
 	if parsed.Path != "" && parsed.Path != "/" {

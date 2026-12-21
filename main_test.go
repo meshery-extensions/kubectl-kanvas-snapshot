@@ -77,6 +77,7 @@ func TestValidateMesheryURL(t *testing.T) {
 		{name: "relative URL rejected", rawURL: "/meshery", wantErr: true},
 		{name: "userinfo rejected", rawURL: "https://user:pass@meshery.example.com", wantErr: true},
 		{name: "query rejected", rawURL: "https://meshery.example.com?token=secret", wantErr: true},
+		{name: "empty query marker rejected", rawURL: "https://meshery.example.com?", wantErr: true},
 		{name: "non-root path rejected", rawURL: "https://meshery.example.com/prefix", wantErr: true},
 	}
 	for _, tt := range tests {

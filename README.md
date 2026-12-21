@@ -90,7 +90,7 @@ go build -o kubectl-kanvas .
 
 Release archives are built from version tags (for example, `v0.1.0`) using GoReleaser. The Krew manifest is intentionally deferred until a real release exists, so its URLs and SHA-256 checksums can be verified rather than guessed.
 
-# About Meshery Extensions
+## About Meshery Extensions
 
 [Meshery Extensions](https://meshery.io/extension) are plugins or add-ons that enhance the functionality of the Meshery platform beyond its core capabilities. Meshery supports different types of extensions ([docs](https://docs.meshery.io/extensions/)):
 
